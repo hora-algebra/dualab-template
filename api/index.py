@@ -22,8 +22,21 @@ from dualab_oauth import OAuth
 MAX_MCP_REQUEST = 400_000
 
 
+def setup_problem(poster, key):
+    """Why /mcp/w is closed, in words for the owner; "" when it is open. Never shows a value."""
+    if not poster:
+        return "DUALAB_GITHUB_TOKEN is not set for Production. Add it and redeploy (SETUP.md, step 3)."
+    if not key:
+        return "DUALAB_MCP_KEY is not set for Production. Add it and redeploy (SETUP.md, step 3)."
+    if len(key) < 20:
+        return "DUALAB_MCP_KEY is too short. Use 20 characters or more and redeploy (SETUP.md, step 3)."
+    return ""
+
+
 def make_public_handler(store, poster=None, key=""):
-    oauth = OAuth(SITE_URL, key) if len(key) >= 20 and poster else None
+    key = key.strip()
+    closed = setup_problem(poster, key)
+    oauth = None if closed else OAuth(SITE_URL, key)
 
     class Handler(make_handler(store, "Owner")):
         def is_owner(self):
@@ -102,6 +115,8 @@ def make_public_handler(store, poster=None, key=""):
                 if raw is None:
                     return self.send(413, "Too large", "text/plain; charset=utf-8", noindex=True)
                 return self.oauth_post(path, raw)
+            if closed and path == "/mcp/w":
+                return self.send_json(503, {"error": "not_configured", "error_description": closed})
             endpoint = self.mcp_poster(path)
             if not endpoint:
                 return self.send(405, "Read-only site", "text/plain; charset=utf-8", noindex=True)
@@ -128,6 +143,8 @@ def make_public_handler(store, poster=None, key=""):
                 params = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
                 problem = oauth.problem(params)
                 return self.send(400 if problem else 200, oauth.approval_page(params, problem or ""), noindex=True)
+            if closed and path == "/mcp/w":
+                return self.send(503, closed, "text/plain; charset=utf-8", noindex=True)
             if self.mcp_poster(path):
                 # Stateless server: no event stream to open.
                 self.send_response(405)
@@ -155,7 +172,7 @@ def make_public_handler(store, poster=None, key=""):
 
 
 def poster_from_env():
-    token, (repo, branch) = os.environ.get("DUALAB_GITHUB_TOKEN", ""), github_repo()
+    token, (repo, branch) = os.environ.get("DUALAB_GITHUB_TOKEN", "").strip(), github_repo()
     if not (token and repo):
         return None
     return dualab_mcp.github_poster(token, repo, branch)
