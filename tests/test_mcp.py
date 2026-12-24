@@ -207,7 +207,11 @@ class McpTests(unittest.TestCase):
         try:
             c = http.client.HTTPConnection(*server.server_address)
             c.request("POST", "/mcp/w", body=b"{}")
-            self.assertEqual(c.getresponse().status, 405)
+            r = c.getresponse()
+            self.assertEqual(r.status, 503)
+            body = r.read().decode()
+            self.assertIn("DUALAB_GITHUB_TOKEN is not set", body)
+            self.assertNotIn("short\"", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -217,7 +221,11 @@ class McpTests(unittest.TestCase):
         try:
             c = http.client.HTTPConnection(*server.server_address)
             c.request("POST", "/mcp/w", body=b"{}")
-            self.assertEqual(c.getresponse().status, 405)
+            r = c.getresponse()
+            self.assertEqual(r.status, 503)
+            body = r.read().decode()
+            self.assertIn("DUALAB_MCP_KEY is too short", body)
+            self.assertNotIn("short\"", body)
         finally:
             server.shutdown()
             server.server_close()

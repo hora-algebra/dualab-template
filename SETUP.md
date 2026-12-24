@@ -58,7 +58,7 @@ MCPとOAuthに対応したAIなら使えます。対応するプランはAIご�
 
 | 起きたこと | 確かめること |
 |---|---|
-| `/mcp/w` が開けない | 二つの値がProductionにあるか。合言葉が20字以上か。Redeployしたか |
+| `/mcp/w` につながらない | ブラウザで `https://自分のサイト/mcp/w` を開くと、足りない設定が表示されます。値を直したらRedeployします |
 | AIが書けない | GitHubの鍵の期限、選んだリポジトリ、Contentsの権限 |
 | サイトのURLが違う | `site.json` の `url` に、`https://` から始まる自分のURLを書く |
 | AIのログインをすべて切りたい | `DUALAB_MCP_KEY` を新しい合言葉に変えてRedeployする |

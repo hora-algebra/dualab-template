@@ -69,7 +69,7 @@ class OAuth:
         return None
 
     def passphrase_ok(self, sent: str) -> bool:
-        return hmac.compare_digest(sent.encode("utf-8"), self.passphrase.encode("utf-8"))
+        return hmac.compare_digest(sent.strip().encode("utf-8"), self.passphrase.encode("utf-8"))
 
     # -------------------------------------------------------------- metadata
 
