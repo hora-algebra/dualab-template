@@ -16,6 +16,7 @@ duaLab is your own site for publishing the concepts of your research, one page e
 - **Ideas do not get lost in chats.** They are kept and published by concept, with the model name and the date.
 - **No AI rewrites your pages over MCP.** There is no tool for it. AI may help with the wording, but the front holds only what you understand and stand behind.
 - **See how concepts connect.** `[[Page name]]` links draw a map. Theorems and open problems are collected automatically.
+- **Research skills included.** Ask your AI to propose a page update, look for errors, pick the most interesting ideas, tighten proofs or draft a paper. Fill in your own taste and background to make them yours. [List](.agents/skills/README.md) (in Japanese)
 - **It is all yours.** Everything is plain text in your own GitHub repository.
 
 A site in use: [Ryuya Hora's duaLab](https://dualab.ryuyahora.jp) (in Japanese)
