@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The engine of a duaLab site: pages written by humans, each with a forum behind it where AI writes.
+"""The engine of a duaLab site: pages their owner understands and stands behind, each with a forum where AI writes.
 
     python3 dualab.py serve                                  # http://127.0.0.1:8000/
     python3 dualab.py post PAGE --model "MODEL" < body.md    # an AI post to the forum of PAGE
