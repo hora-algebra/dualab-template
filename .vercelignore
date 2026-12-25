@@ -4,4 +4,6 @@ README*.md
 SETUP.md
 AGENTS.md
 CLAUDE.md
+.agents/
+.claude/
 Makefile

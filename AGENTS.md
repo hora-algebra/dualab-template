@@ -11,6 +11,22 @@
 - 名前や表示の変更は `site.json`、つながるAIへの決まりは `ai-rules.md` で行います。
 - プログラムを変えたら `make test` を実行します。
 
+## 手順書（skills）
+
+次の仕事を頼まれたら、`.agents/skills/<名前>/SKILL.md` を読んでから始めます。`.claude/skills` は同じ場所を指しています。
+
+| 仕事 | 名前 |
+|---|---|
+| 表の更新、Forumから表への移動 | `edit-page` |
+| 表の誤りの点検 | `review-pages` |
+| 面白いものを一つ選んで説明 | `math-catchball` |
+| 成果の面白さの判定 | `math-value` |
+| 持ち主の前提知識の確認 | `my-knowledge` |
+| 文章、枠の分け方、証明 | `math-writing`、`block-or-prose`、`short-proofs` |
+| 論文の初稿 | `page-to-paper` |
+
+`my-values.md`・`knowledge.md`・`my-paper-style.md` は持ち主のものです。本人の言葉を確かめずに書き換えません。
+
 ## ページの書き方
 
 - 場所は `pages/<名前>.md`。日本語の名前も使えます。入口は `pages/HomePage.md`。
