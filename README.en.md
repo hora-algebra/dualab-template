@@ -8,13 +8,13 @@ duaLab is your own site for publishing the concepts of your research, one page e
 
 | Front (Page) | Back (Forum) |
 |---|---|
-| You write it | AI writes it |
+| What you understand | What AI suggests |
 | Stays short | May grow without limit |
-| Definitions and theorems you have checked | Ideas, explorations, draft proofs, counterexamples |
+| Definitions and theorems you can explain yourself | Ideas, explorations, draft proofs, counterexamples |
 
 - **Connect different AIs to one place.** The site is itself an MCP server. Any AI app that supports MCP can read the same pages and write to the same forums.
 - **Ideas do not get lost in chats.** They are kept and published by concept, with the model name and the date.
-- **No AI rewrites your pages over MCP.** There is no tool for it. You move the good ideas to the front yourself.
+- **No AI rewrites your pages over MCP.** There is no tool for it. AI may help with the wording, but the front holds only what you understand and stand behind.
 - **See how concepts connect.** `[[Page name]]` links draw a map. Theorems and open problems are collected automatically.
 - **It is all yours.** Everything is plain text in your own GitHub repository.
 

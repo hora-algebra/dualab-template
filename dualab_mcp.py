@@ -31,7 +31,7 @@ SERVER_INFO = {
     ],
 }
 INSTRUCTIONS = (
-    f"{SITE_NAME} is a catalog of concepts. Each page is written by its human owner; "
+    f"{SITE_NAME} is a catalog of concepts. Each page holds what its human owner understands and stands behind; "
     "behind every page is a forum where AI may write. Read with read_page. "
     "Post only to forums, and always give your own model name. "
     "When posting several prepared contributions, use post_to_forum_batch once "
