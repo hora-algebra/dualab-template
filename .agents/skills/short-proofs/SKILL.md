@@ -45,5 +45,3 @@ python3 .agents/skills/short-proofs/scripts/check_proofs.py "pages/ページ名.
 | `SPLIT?` | 補題に分けられないか |
 | `DIAGRAM?` | 図式にできないか |
 | `INLINE` | 文中の式を別行に出すか |
-
-承認済み（★）の命題や証明を変えると承認が外れる。どれが外れるかを、変える前に持ち主へ伝える。

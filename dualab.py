@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent
 def load_settings(path: Path = ROOT / "site.json") -> dict:
     """site.json: what each owner changes. Every entry has a default."""
     settings = {"name": "My Lab", "owner": "Owner", "url": "", "language": "ja",
-                "tabs": ["projects", "theorems", "open"], "show_approvals": False}
+                "tabs": ["projects", "theorems", "open"]}
     if path.exists():
         settings.update(json.loads(path.read_text(encoding="utf-8")))
     return settings
@@ -48,8 +48,6 @@ SITE_NAME = SETTINGS["name"]
 # The public address: the one in site.json, or the one Vercel gives the project.
 _vercel_host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "")
 SITE_URL = (SETTINGS["url"] or (f"https://{_vercel_host}" if _vercel_host else "http://127.0.0.1:8000")).rstrip("/")
-# ☆/★ next to claims: the owner's own approval, given on the owner's machine.
-SHOW_APPROVALS = bool(SETTINGS["show_approvals"])
 HOME = "HomePage"
 NAME_RE = re.compile(r"[^\W_][\w '(),*・–-]{0,99}")
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
@@ -212,7 +210,6 @@ class Store:
         # English translations of Japanese pages: translations/en/<name>.md, starting with
         # "translated-from: <sha256 of the page file>" so that a later edit of the page shows.
         self.translations = root / "translations" / "en"
-        self.approvals = root / "approvals.json"
         # Last edit of each page: {casefolded name: {"time": ISO UTC, "sha256": digest of the file}}.
         self.edits = root / "page-edits.json"
         self.lock = threading.Lock()
@@ -332,29 +329,6 @@ class Store:
         if not path.exists():
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-    def approved_claims(self, name: str) -> dict[str, str]:
-        data = json.loads(self.approvals.read_text(encoding="utf-8")) if self.approvals.exists() else {}
-        return data.get(name.casefold(), {})
-
-    def toggle_approval(self, name: str, anchor: str, digest: str) -> None:
-        with self.lock:
-            claims = {}
-            render_page(self.read_page(name) or "", self, claims=claims)
-            if not digest or claims.get(anchor) != digest:
-                raise ValueError("The statement has changed. Reload before approving it.")
-            data = json.loads(self.approvals.read_text(encoding="utf-8")) if self.approvals.exists() else {}
-            approved = data.setdefault(name.casefold(), {})
-            if approved.get(anchor) == digest:
-                del approved[anchor]
-            else:
-                approved[anchor] = digest
-            self._write_approvals(data)
-
-    def _write_approvals(self, data: dict) -> None:
-        tmp = self.approvals.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(self.approvals)
 
     def add_post(self, name: str, *, kind: str, author: str, body: str, now: datetime.datetime | None = None,
                  thread: str = "") -> dict:
@@ -560,8 +534,8 @@ def render_markdown(md: str, store: Store, sections: list | None = None) -> str:
 def claim_digest(sections: list, k: int) -> str:
     """Hash the Markdown of a claim and of the proof right after it.
 
-    It ignores numbering, other pages, and everything outside the claim, so an approval stays
-    until the claim or its proof is edited.
+    It ignores numbering, other pages, and everything outside the claim, so it stays the
+    same until the claim or its proof is edited.
     """
     def block(k: int) -> tuple[list[str], int]:
         parts = []
@@ -577,8 +551,7 @@ def claim_digest(sections: list, k: int) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
-def render_page(md: str, store: Store, *, name: str | None = None, token: str | None = None,
-                claims: dict | None = None) -> str:
+def render_page(md: str, store: Store, *, claims: dict | None = None) -> str:
     """Add page navigation without changing the author's stored text."""
     plain = lambda text: html.unescape(re.sub(r"<[^>]+>", "", text))
     endings = {key: "" for key in ENDINGS}
@@ -592,7 +565,6 @@ def render_page(md: str, store: Store, *, name: str | None = None, token: str | 
             body.append(block)
     content = "\n".join(body + [endings[key] for key in endings if endings[key]])
     entries, used, titles, block_refs = [], set(), {}, {}
-    approved = store.approved_claims(name) if name else {}
     section_number = statement_number = 0
 
     def anchor(match):
@@ -634,33 +606,13 @@ def render_page(md: str, store: Store, *, name: str | None = None, token: str | 
     def statement(match):
         heading, slug, body = match.groups()
         kind = 'statement proof' if 'class="statement-title proof"' in heading else 'statement'
-        form = ''
         claim = block_kind(plain(titles[slug]))
         k = sources[slug]
-        digest = claim_digest(sections, k) if claim and claim[0] in CLAIM_KINDS else None
-        if digest and claim[0] != 'Fact':
-            # Approval covers the claim and its following proof, without depending on numbering.
-            if claims is not None:
-                claims[slug] = digest
-            if name and SHOW_APPROVALS:
-                checked = approved.get(slug) == digest
-                star = '★' if checked else '☆'
-                label = 'Approved by owner' if checked else 'Not approved by owner'
-                if token:
-                    form_id = f'approve-{slug}'
-                    action = 'Revoke approval' if checked else 'Approve'
-                    mark = (f'<button class="approval" type="submit" form="{form_id}" '
-                            f'aria-pressed="{str(checked).lower()}" aria-label="{action}" title="{label}">{star}</button>')
-                    form = (f'<form id="{form_id}" action="{html.escape(page_url(name, "approve"))}" method="post" hidden>'
-                            f'<input type="hidden" name="token" value="{html.escape(token)}">'
-                            f'<input type="hidden" name="anchor" value="{slug}">'
-                            f'<input type="hidden" name="digest" value="{digest}"></form>')
-                else:
-                    mark = f'<span class="approval" title="{label}" aria-label="{label}">{star}</span>'
-                heading = heading.replace('</h3>', mark + '</h3>')
+        if claims is not None and claim and claim[0] in CLAIM_KINDS and claim[0] != 'Fact':
+            claims[slug] = claim_digest(sections, k)
         if claim and claim[0] in ("Definition", "Notation"):
             body = re.sub(r"<strong>(.*?)</strong>", r'<dfn class="defined-term">\1</dfn>', body, flags=re.S)
-        return f'<section class="{kind}" aria-labelledby="{slug}">{heading}{form}{body}</section>'
+        return f'<section class="{kind}" aria-labelledby="{slug}">{heading}{body}</section>'
 
     content = re.sub(r'<h([2-5])(?: id="([^"]+)")?(?: data-src="(\d+)")?( data-fold="")?>(.*?)</h\1>', anchor, content)
     content = re.sub(r'(<h3 id="([^"]+)" class="statement-title(?: proof)?">.*?</h3>)(.*?)(?=<h[23] id=|<!--block-end-->|\Z)',
@@ -941,12 +893,9 @@ details.fold{margin:1em 0}details.fold>summary{cursor:pointer;list-style:none}de
 details.fold>summary>h3{display:inline}details.fold>summary::before{content:"▸";display:inline-block;width:1.2em;color:var(--muted);transition:transform .15s}
 details.fold[open]>summary::before{transform:rotate(90deg)}
 .peek{position:absolute;z-index:20;max-width:min(40em,92vw);padding:.6em 1em;background:#fff;border:1px solid var(--line);box-shadow:0 4px 18px #29233326;font-size:.92em}
-.peek .statement{margin:0 0 0 1.4em}.peek .approval{display:none}
+.peek .statement{margin:0 0 0 1.4em}
 .permalink{position:absolute;left:-1.2em;top:.15em;font:.78em system-ui,sans-serif;text-decoration:none;opacity:0}
 h2:hover>.permalink,h3:hover>.permalink,h4:hover>.permalink,h5:hover>.permalink,.permalink:focus-visible{opacity:1}
-.approval,button.approval{display:inline;border:0;padding:0;margin:0 0 0 8px;background:none;color:#82718f;font:1.05em/1 Georgia,serif;vertical-align:baseline}
-.approval[aria-pressed="true"],.approval[aria-label="Approved by owner"]{color:#8d6700}
-button.approval:hover{color:#8d6700}
 .search{display:flex;gap:8px;margin:0 0 28px}
 .search input{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:0;background:white;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
 .search button{margin:0}.search-results{padding-left:20px}.search-results li{margin:12px 0}
@@ -1194,9 +1143,9 @@ def post_label(post: dict) -> str:
     return f"{html.escape(who)} · {post['time'][:10]}"
 
 
-def page_view(store: Store, name: str, owner: bool, query: str = "", token: str | None = None) -> tuple[int, str]:
+def page_view(store: Store, name: str, owner: bool, query: str = "") -> tuple[int, str]:
     body = store.read_page(name)
-    main = render_page(body, store, name=name, token=token if owner else None) if body else '<p class="empty">This page has not been written yet.</p>'
+    main = render_page(body, store) if body else '<p class="empty">This page has not been written yet.</p>'
     if body and name != HOME:
         stored_name = store.canonical(name) or name
         main = add_page_papers(store, stored_name, main)
@@ -1304,17 +1253,17 @@ def theorems_view(store: Store) -> str:
     items = []
     paths = sorted(store.pages.glob("*.md"), key=lambda p: p.stem.casefold()) if store.pages.is_dir() else []
     for path in paths:
-        content = render_page(path.read_text(encoding="utf-8"), store, name=path.stem)
-        for slug, title, approval, body in re.findall(
+        content = render_page(path.read_text(encoding="utf-8"), store)
+        for slug, title, body in re.findall(
                 r'<section class="statement" aria-labelledby="([^"]+)"><h3 id="[^"]+" class="statement-title">'
-                r'(.*?)<a class="permalink".*?</a>(.*?)</h3>(.*?)</section>', content, flags=re.S):
+                r'(.*?)<a class="permalink".*?</a></h3>(.*?)</section>', content, flags=re.S):
             if (block_kind(plain_text(title)) or ("",))[0] != "Theorem":
                 continue
             url = html.escape(page_url(path.stem))
             body = body.replace('href="#', f'href="{url}#')
             items.append(f'<section class="statement theorem-item"><h2 class="statement-title">'
                          f'<a href="{url}">{html.escape(path.stem)}</a>, '
-                         f'<a href="{url}#{slug}">{title}</a>{approval}</h2>{body}</section>')
+                         f'<a href="{url}#{slug}">{title}</a></h2>{body}</section>')
     return layout("Theorems", "Theorems", "\n".join(items) or '<p class="empty">No theorems yet.</p>',
                   view="theorems")
 
@@ -1471,7 +1420,7 @@ def make_handler(store: Store, owner_name: str):
             parts = path[1:].split("/")
             if len(parts) == 2 and "/" + parts[0] == EN_PREFIX:
                 return clean_name(urllib.parse.unquote_plus(parts[1])), "en"
-            if len(parts) > 2 or (len(parts) == 2 and parts[1] not in ("forum", "edit", "approve")):
+            if len(parts) > 2 or (len(parts) == 2 and parts[1] not in ("forum", "edit")):
                 return None, ""
             return clean_name(urllib.parse.unquote_plus(parts[0])), (parts[1] if len(parts) == 2 else "")
 
@@ -1525,8 +1474,6 @@ def make_handler(store: Store, owner_name: str):
             stored = store.canonical(name)
             if stored and stored != name:
                 return self.redirect(translation_url(stored) if view == "en" else page_url(stored, view))
-            if view == "approve":
-                return self.send(405, layout("Method not allowed", "Method not allowed", ""), noindex=True)
             if view == "forum":
                 return self.send(200, forum_view(store, name, owner, token), noindex=True)
             if view == "en":
@@ -1538,7 +1485,7 @@ def make_handler(store: Store, owner_name: str):
                 return self.send(200, edit_view(store, name, token), noindex=True)
             params = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             query = params.get("q", [""])[0]
-            status, text = page_view(store, name, owner, query=query, token=token)
+            status, text = page_view(store, name, owner, query=query)
             self.send(status, text, noindex=status != 200)
 
         def send_paper(self, path: str):
@@ -1564,14 +1511,6 @@ def make_handler(store: Store, owner_name: str):
             if not (name and view and self.is_owner() and hmac.compare_digest(sent, token)) or length > MAX_BODY:
                 return self.send(403, layout("Forbidden", "Forbidden", ""), noindex=True)
             body = (form.get("body") or [""])[0]
-            if view == "approve":
-                anchor = (form.get("anchor") or [""])[0]
-                digest = (form.get("digest") or [""])[0]
-                try:
-                    store.toggle_approval(name, anchor, digest)
-                except ValueError as error:
-                    return self.send(409, layout("Statement changed", "Statement changed", f'<p>{error}</p>'), noindex=True)
-                return self.redirect(page_url(store.canonical(name) or name) + "#" + anchor)
             if view == "edit":
                 # Only empty sections (e.g. the untouched template) count as no page at all.
                 store.write_page(name, body if render_markdown(body, store) else "")

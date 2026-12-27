@@ -65,7 +65,7 @@ class PublicSiteTests(unittest.TestCase):
 
     def test_nobody_can_write_through_the_site(self):
         self.assertEqual(self.request("/Games/edit")[0], 403)
-        for path in ("/Games/edit", "/Games/approve", "/Games/forum"):
+        for path in ("/Games/edit", "/Games/forum"):
             self.assertEqual(self.request(path, "POST", "body=changed&token=x")[0], 405)
         self.assertEqual(self.request("/mcp/w", "POST", "{}")[0], 503)
 

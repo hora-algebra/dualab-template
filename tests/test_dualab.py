@@ -12,7 +12,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import dualab  # noqa: E402
 
-dualab.SHOW_APPROVALS = True
 dualab.SETTINGS["tabs"] = ["projects", "papers", "theorems", "open"]
 
 
@@ -24,6 +23,11 @@ class StoreTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def digests(self, md):
+        claims = {}
+        dualab.render_page(md, self.store, claims=claims)
+        return claims
 
     def test_links_are_blue_or_red(self):
         self.store.write_page("topos", "A page.")
@@ -59,7 +63,7 @@ class StoreTest(unittest.TestCase):
                 "### 命題 {#claim}\n[設定](#setting)のもとで成り立つ．\n\n### 証明\n従う．\n\n---\n\n"
                 "直観的には，これは両立性を表す地の文である．\n")
         claims_a, claims_b = {}, {}
-        out = dualab.render_page(md_a, self.store, name="Game", claims=claims_a)
+        out = dualab.render_page(md_a, self.store, claims=claims_a)
         self.assertIn('id="setting" class="statement-title">設定 1.1', out)
         self.assertIn('id="notation" class="statement-title">記法 1.2', out)
         self.assertIn('id="claim" class="statement-title">命題 1.3', out)
@@ -68,7 +72,7 @@ class StoreTest(unittest.TestCase):
         # Prose after --- sits outside section.statement and does not affect claim digest.
         self.assertIn('</section>\n<p>直観的には，これは両立性を表す地の文である．</p>', out)
         md_b = md_a.replace("両立性を表す地の文である．", "積の保存を表す別の地の文である．")
-        dualab.render_page(md_b, self.store, name="Game", claims=claims_b)
+        dualab.render_page(md_b, self.store, claims=claims_b)
         self.assertEqual(claims_a["claim"], claims_b["claim"])
 
     def test_defined_terms_highlighting(self):
@@ -78,25 +82,24 @@ class StoreTest(unittest.TestCase):
             "**partisan game** とは次の組をいう．\n\n"
             "- データ：集合 $X$．\n"
         )
-        out = dualab.render_page(md, self.store, name="PGames")
+        out = dualab.render_page(md, self.store)
         self.assertIn('<dfn class="defined-term">partisan game</dfn>', out)
         self.assertNotIn('<dfn class="defined-term">データ</dfn>', out)
 
     def test_japanese_blocks_are_numbered_and_keep_english_anchors(self):
         md = ("## 性質\n### 定理（Sums） \n和は可換である．\n\n### 証明\n明らか．\n\n"
               "### 例外の扱い\n地の文．\n\n## 問い\n### 問い {#meaning}\n意味は？\n\n## 関連概念\n")
-        out = dualab.render_page(md, self.store, name="Game")
+        out = dualab.render_page(md, self.store)
         self.assertIn('id="theorem-sums" class="statement-title">定理 1.1（Sums）', out)
         self.assertIn('class="statement-title proof">証明', out)
         self.assertIn('id="例外の扱い">例外の扱い', out)  # not an Example block
         self.assertIn('id="meaning" class="statement-title">問い 2.1', out)
-        self.assertIn('☆', out)
         self.assertNotIn('参考文献', out)  # an empty section stays hidden
         self.assertNotIn("References", out)
 
     def test_reference_follows_a_block_whose_kind_changed(self):
         md = "## 定義\n### 記法（和） {#setting}\n和を $+$ と書く．\n\n### 命題 {#sum}\n[設定 3.2](#setting) のもとで成り立つ．\n"
-        self.assertIn('<a href="#setting">記法 1.1</a>', dualab.render_page(md, self.store, name="Game"))
+        self.assertIn('<a href="#setting">記法 1.1</a>', dualab.render_page(md, self.store))
 
     def test_page_language(self):
         self.assertEqual(dualab.page_lang("## Idea\nA thing.\n\n## References\n- [ライツアウト](x)"), "en")
@@ -218,13 +221,10 @@ class StoreTest(unittest.TestCase):
         self.assertNotIn('{.fold}', out)
         self.assertNotIn('By the lemma.', fold)
 
-    def test_fold_keeps_approval_digests(self):
+    def test_fold_keeps_claim_digests(self):
         plain = "## Results\n### Chain\nText.\n### Lemma {#aux}\nAux.\n### Proof\nShort."
         folded = plain.replace("### Chain", "### Chain {.fold}")
-        a, b = {}, {}
-        dualab.render_page(plain, self.store, claims=a)
-        dualab.render_page(folded, self.store, claims=b)
-        self.assertEqual(a, b)
+        self.assertEqual(self.digests(plain), self.digests(folded))
 
     def test_style_has_no_control_characters(self):
         # A CSS escape such as "\\25B8" in a Python string became a control character.
@@ -252,56 +252,26 @@ class StoreTest(unittest.TestCase):
         self.assertIn('Proposition 1.2', out[end:])
         self.assertIn('href="#proof"', out)
 
-    def test_approval_survives_numbering_but_not_claim_or_proof_changes(self):
+    def test_digest_survives_numbering_but_not_claim_or_proof_changes(self):
         md = '## Results\n### Proposition {#result}\nA result.\n### Proof\nA proof.'
-        self.store.write_page('Test', md)
-        claims = {}
-        dualab.render_page(md, self.store, claims=claims)
-        digest = claims['result']
-        self.store.toggle_approval('Test', 'result', digest)
-        reopened = dualab.Store(self.root)
-        self.assertEqual(reopened.approved_claims('test')['result'], digest)
-        moved = '## Background\nText.\n' + md
-        moved_claims = {}
-        dualab.render_page(moved, self.store, claims=moved_claims)
-        self.assertEqual(moved_claims['result'], digest)
+        digest = self.digests(md)['result']
+        self.assertEqual(self.digests('## Background\nText.\n' + md)['result'], digest)
         for changed in (md.replace('A result.', 'Another result.'), md.replace('A proof.', 'Another proof.')):
-            self.store.write_page('Test', changed)
-            page = dualab.page_view(self.store, 'Test', True, token='test')[1]
-            self.assertIn('aria-pressed="false"', page)
-            with self.assertRaises(ValueError):
-                self.store.toggle_approval('Test', 'result', digest)
-        self.store.write_page('Test', md)
-        self.store.toggle_approval('Test', 'result', digest)
-        self.assertNotIn('result', self.store.approved_claims('Test'))
+            self.assertNotEqual(self.digests(changed)['result'], digest)
 
-    def test_approval_survives_new_link_targets_and_later_headings(self):
+    def test_digest_survives_new_link_targets_and_later_headings(self):
         md = ('## Results\n### Proposition {#result}\nEvery [[Quotient topos|quotient]] is fine.\n'
               '### Proof\nBy [[Prequotient]].\n## References\n- A paper.')
-        self.store.write_page('Test', md)
-        claims = {}
-        dualab.render_page(md, self.store, claims=claims)
-        self.store.toggle_approval('Test', 'result', claims['result'])
+        digest = self.digests(md)['result']
         self.store.write_page('Quotient topos', 'A page.')
         self.store.write_page('Prequotient', 'A page.')
         later = md.replace('## References', '### Remark\nMore.\n## Examples\nAn example.\n## References')
-        self.store.write_page('Test', later)
-        page = dualab.page_view(self.store, 'Test', True, token='test')[1]
-        self.assertIn('<a href="/Quotient+topos">quotient</a>', page)
-        self.assertRegex(page, r'class="approval"[^>]*aria-pressed="true"[^>]*>★')
-        changed = later.replace('is fine.', 'is very fine.')
-        self.store.write_page('Test', changed)
-        page = dualab.page_view(self.store, 'Test', True, token='test')[1]
-        self.assertIn('aria-pressed="false"', page)
+        self.assertEqual(self.digests(later)['result'], digest)
+        self.assertNotEqual(self.digests(later.replace('is fine.', 'is very fine.'))['result'], digest)
 
     def test_digest_ignores_headings_inside_code(self):
         md = '## Results\n### Proposition {#result}\nA result.\n```\n### Proof\n```\n### Proof\nA proof.'
-        claims = {}
-        dualab.render_page(md, self.store, claims=claims)
-        claims2 = {}
-        dualab.render_page(md.replace('A proof.', 'B proof.'), self.store, claims=claims2)
-        self.assertNotEqual(claims['result'], claims2['result'])
-
+        self.assertNotEqual(self.digests(md)['result'], self.digests(md.replace('A proof.', 'B proof.'))['result'])
 
     def test_internal_external_and_unsafe_links(self):
         out = dualab.render_inline('[Local](#game) [Home](/) [Source](https://example.org/) [Unsafe](//evil.example/)', self.store)
@@ -430,32 +400,25 @@ class ServerTest(unittest.TestCase):
         self.assertIn(f'<a href="{dualab.OPEN_PATH}" aria-current="true">Open problems</a>', text)
         self.assertNotIn('class="page-tabs"', text)
 
-    def test_fact_is_numbered_without_approval(self):
+    def test_fact_is_numbered_but_is_not_a_claim(self):
         md = '## Results\n### Fact (Known) {#known}\nA cited fact.\n### Proposition {#new}\nA result.'
         claims = {}
-        out = dualab.render_page(md, self.store, name='Test', token='test-token', claims=claims)
+        out = dualab.render_page(md, self.store, claims=claims)
         self.assertIn('Fact 1.1 (Known)', out)
         self.assertIn('Proposition 1.2', out)
         self.assertNotIn('known', claims)
         self.assertIn('new', claims)
-        fact = out.split('<section class="statement" aria-labelledby="known">')[1].split('</section>')[0]
-        self.assertNotIn('class="approval"', fact)
 
     def test_theorem_collection_links_to_sources_and_updates_live(self):
         self.store.write_page('First', '## Results\n### Theorem (Main) {#main}\nSee [detail](#detail).\n'
                               '### Proof\nHidden proof.\n### Fact {#known}\nNot a theorem.')
         self.store.write_page('Second', '## Results\n### Proposition\nNot a theorem.')
-        claims = {}
-        dualab.render_page(self.store.read_page('First'), self.store, claims=claims)
-        self.store.toggle_approval('First', 'main', claims['main'])
         res, text = self.request('GET', dualab.THEOREMS_PATH)
         self.assertEqual(res.status, 200)
         self.assertIn('href="/First#main"', text)
         self.assertIn('href="/First#detail"', text)
-        self.assertIn('Approved by owner', text)
         self.assertNotIn('Hidden proof.', text)
         self.assertNotIn('Not a theorem.', text)
-        self.assertNotIn('<form id="approve-', text)
         self.assertIn('<a href="/theorems" aria-current="true">Theorems</a>', text)
         self.store.write_page('First', '## Results\n### Proposition\nNo longer a theorem.')
         self.assertIn('No theorems yet.', self.request('GET', dualab.THEOREMS_PATH)[1])
@@ -477,28 +440,6 @@ class ServerTest(unittest.TestCase):
         res, text = self.request('GET', '/?q=Game')
         self.assertEqual(res.status, 200)
         self.assertIn('<li><a href="/Game">Game</a></li>', text)
-
-    def test_only_owner_can_toggle_current_statement_approval(self):
-        self.store.write_page('Test', '## Results\n### Proposition {#result}\nA result.')
-        _, page = self.request('GET', '/Test')
-        self.assertIn('aria-pressed="false"', page)
-        self.assertIn('>☆</button>', page)
-        digest = re.search(r'name="digest" value="([a-f0-9]+)"', page)[1]
-        token = self.token('/Test')
-        form = f'token={token}&anchor=result&digest={digest}'
-        self.assertEqual(self.request('POST', '/Test/approve', form, host='evil.example')[0].status, 403)
-        self.assertEqual(self.request('POST', '/Test/approve', form.replace(token, 'wrong'))[0].status, 403)
-        self.assertFalse(self.store.approvals.exists())
-        response, _ = self.request('POST', '/Test/approve', form)
-        self.assertEqual(response.status, 303)
-        self.assertEqual(response.getheader('Location'), '/Test#result')
-        _, approved = self.request('GET', '/Test')
-        self.assertIn('aria-pressed="true"', approved)
-        self.assertIn('>★</button>', approved)
-        public = dualab.page_view(self.store, 'Test', False)[1]
-        self.assertIn('>★</span>', public)
-        self.assertNotIn('/Test/approve', public)
-        self.assertEqual(self.request('POST', '/Test/approve', form.replace(digest, 'stale'))[0].status, 409)
 
     def test_owner_writes_a_page_and_it_is_indexable(self):
         token = self.token("/topos/edit")

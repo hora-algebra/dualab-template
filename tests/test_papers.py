@@ -119,7 +119,7 @@ class PaperServerTest(unittest.TestCase):
         self.assertEqual(self.get("/papers/sums")[0].status, 200)
         res, body = self.get("/papers/sums/main.pdf")
         self.assertEqual((res.status, res.getheader("Content-Type"), body), (200, "application/pdf", b"%PDF-1.5 test"))
-        self.assertEqual(self.get("/papers/sums/%2e%2e/%2e%2e/approvals.json")[0].status, 404)
+        self.assertEqual(self.get("/papers/sums/%2e%2e/%2e%2e/page-edits.json")[0].status, 404)
         self.assertEqual(self.get("/papers/missing")[0].status, 404)
 
 
